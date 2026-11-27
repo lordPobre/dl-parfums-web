@@ -126,6 +126,18 @@ class PaginasPublicasTests(Base):
         # Sin Accept-Encoding se sirve sin comprimir
         self.assertFalse(self.client.get(reverse("catalogo")).has_header("Content-Encoding"))
 
+    def test_cache_cdn_ignora_parametros_de_seguimiento(self):
+        """Un clic desde Instagram (?fbclid=) o una campaña (?utm_*) sigue siendo cacheable."""
+        url = reverse("catalogo")
+        for params in ({"fbclid": "IwAR0abc"}, {"utm_source": "ig", "utm_medium": "paid"},
+                       {"gclid": "x", "genero": "F"}):
+            with self.subTest(params=params):
+                self.assertIn("s-maxage=3600", self.client.get(url, params)["Cache-Control"])
+        # La página sale igual con o sin fbclid
+        self.assertEqual(self.ids(self.client.get(url, {"fbclid": "x"})), self.ids(self.client.get(url)))
+        # Una búsqueda sigue siendo privada aunque venga con utm_
+        self.assertIn("private", self.client.get(url, {"q": "dior", "utm_source": "ig"})["Cache-Control"])
+
     def test_cache_cdn(self):
         self.assertIn("s-maxage=3600", self.client.get(reverse("catalogo"))["Cache-Control"])
         self.assertIn("private", self.client.get(reverse("catalogo"), {"q": "dior"})["Cache-Control"])

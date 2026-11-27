@@ -365,7 +365,7 @@
 
     {% include "partials/consentimiento.html" %}
 
-    <script nonce="{{ request.csp_nonce }}" src="{% static 'js/base.js' %}" defer></script>
+    <script nonce="{{ request.csp_nonce }}" src="{% static 'js/base.js' %}?v=2" defer></script>
     <script nonce="{{ request.csp_nonce }}" src="{% static 'js/sitio.js' %}" defer></script>
 </body>
 </html>
