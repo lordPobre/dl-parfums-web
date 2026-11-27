@@ -111,6 +111,21 @@ class PaginasPublicasTests(Base):
     def test_robots_bloquea_api(self):
         self.assertContains(self.client.get("/robots.txt"), "Disallow: /api/")
 
+    def test_robots_sin_lineas_duplicadas(self):
+        lineas = self.client.get("/robots.txt").content.decode().splitlines()
+        self.assertEqual(lineas.count("User-Agent: *"), 1)
+
+    def test_html_sale_comprimido(self):
+        """Cloudflare pide gzip al origen: sin esto Railway cobraba el HTML completo (~130 KB)."""
+        r = self.client.get(reverse("catalogo"), HTTP_ACCEPT_ENCODING="gzip")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Encoding"], "gzip")
+        self.assertIn("Accept-Encoding", r["Vary"])
+        # Sigue siendo cacheable por el CDN después de comprimir
+        self.assertIn("s-maxage=3600", r["Cache-Control"])
+        # Sin Accept-Encoding se sirve sin comprimir
+        self.assertFalse(self.client.get(reverse("catalogo")).has_header("Content-Encoding"))
+
     def test_cache_cdn(self):
         self.assertIn("s-maxage=3600", self.client.get(reverse("catalogo"))["Cache-Control"])
         self.assertIn("private", self.client.get(reverse("catalogo"), {"q": "dior"})["Cache-Control"])

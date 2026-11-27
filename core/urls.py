@@ -23,7 +23,6 @@ def robots_txt(request):
         "Disallow: /",
         "",
         "User-Agent: *",
-        "User-Agent: *",
         "Allow: /",
         "Disallow: /api/",
         # Combinaciones de filtros sin valor propio para Google (las landings sí se indexan)
