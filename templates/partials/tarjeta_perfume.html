@@ -10,7 +10,7 @@ así todas las tarjetas de una fila miden lo mismo y los botones quedan alineado
             {% if perfume.stock <= 0 %}
             <span class="absolute top-2.5 left-2.5 sm:top-4 sm:left-4 z-10 bg-gray-500 text-white text-[9px] tracking-[0.2em] sm:tracking-[0.24em] uppercase py-1.5 px-2.5">Agotado</span>
             {% elif perfume.es_oferta %}
-            <span class="absolute top-2.5 left-2.5 sm:top-4 sm:left-4 z-10 bg-gray-900 text-white text-[9px] tracking-[0.2em] sm:tracking-[0.24em] uppercase py-1.5 px-2.5">Oferta</span>
+            <span class="absolute top-2.5 left-2.5 sm:top-4 sm:left-4 z-10 bg-gray-900 text-white text-[9px] tracking-[0.2em] sm:tracking-[0.24em] uppercase py-1.5 px-2.5">{% if not perfume.precio_oferta and perfume.oferta_ml %}Oferta {{ perfume.oferta_ml }} ml{% else %}Oferta{% endif %}</span>
             {% endif %}
             {% if perfume.imagen %}
                 <img src="{{ perfume.imagen.url|cl:480 }}"

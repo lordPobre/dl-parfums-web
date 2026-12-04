@@ -82,7 +82,8 @@
 <!-- PROMOCIONES / COMBOS (tema por promoción: partials/promociones.html) -->
 {% include "partials/promociones.html" %}
 
-{% if ofertas %}
+{# oferta_tamano: el tamaño en oferta (views._tamano_en_oferta). Sin él no se muestra la sección: nunca un precio vacío. #}
+{% if ofertas and oferta_tamano %}
 {% with destacada=ofertas.0 %}
 <section class="bg-[#fbfbfb] border-y border-gray-100">
     <div class="max-w-[1400px] mx-auto grid grid-cols-1 md:grid-cols-2 items-stretch">
@@ -96,12 +97,13 @@
             <p class="text-[11px] tracking-[0.22em] text-gray-500 uppercase mb-3">{{ destacada.marca.nombre }}</p>
             <h2 class="font-serif text-3xl md:text-5xl text-gray-900 leading-tight mb-6">{{ destacada.nombre }}</h2>
             <p class="font-light text-[15px] leading-relaxed text-gray-500 max-w-md mb-7">{{ destacada.descripcion|truncatewords:30 }}</p>
-            <div class="flex items-baseline gap-4 mb-9">
-                <span class="font-serif text-3xl md:text-4xl text-red-700">{{ destacada.precio_oferta|clp }}</span>
-                <span class="text-lg text-gray-500 line-through">{{ destacada.precio|clp }}</span>
+            <div class="flex flex-wrap items-baseline gap-4 mb-9">
+                <span class="font-serif text-3xl md:text-4xl text-red-700">{{ oferta_tamano.precio_oferta|clp }}</span>
+                <span class="text-lg text-gray-500 line-through">{{ oferta_tamano.precio|clp }}</span>
+                {% if destacada.n_presentaciones > 1 %}<span class="text-[11px] tracking-[0.22em] text-gray-500 uppercase">{{ oferta_tamano.etiqueta }}</span>{% endif %}
             </div>
             <div>
-                <a href="{{ destacada.get_absolute_url }}" class="inline-block bg-gray-900 text-white px-11 py-4 text-[11px] tracking-[0.26em] uppercase font-medium hover:bg-black transition-colors">Ver Detalles<span class="sr-only"> de {{ destacada.nombre }}</span></a>
+                <a href="{{ destacada.get_absolute_url }}{% if destacada.n_presentaciones > 1 %}?ml={{ oferta_tamano.ml }}{% endif %}" class="inline-block bg-gray-900 text-white px-11 py-4 text-[11px] tracking-[0.26em] uppercase font-medium hover:bg-black transition-colors">Ver Detalles<span class="sr-only"> de {{ destacada.nombre }}</span></a>
             </div>
         </div>
     </div>

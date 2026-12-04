@@ -124,7 +124,7 @@
     <!-- Info -->
     <div class="pt-2">
         {% if perfume.es_oferta %}
-        <span class="inline-block text-[10px] tracking-[0.24em] uppercase text-white bg-gray-900 py-1.5 px-3 mb-5">Oferta</span>
+        <span class="inline-block text-[10px] tracking-[0.24em] uppercase text-white bg-gray-900 py-1.5 px-3 mb-5">{% if not perfume.precio_oferta and perfume.oferta_ml %}Oferta {{ perfume.oferta_ml }} ml{% else %}Oferta{% endif %}</span>
         {% endif %}
         <p class="text-[11px] tracking-[0.3em] uppercase text-gray-500 mb-3">{{ perfume.marca.nombre }}</p>
         <h1 class="font-serif text-3xl md:text-5xl text-gray-900 leading-tight mb-5">{{ perfume.nombre }}</h1>

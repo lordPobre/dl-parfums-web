@@ -1319,3 +1319,141 @@ class EstaticosTests(SimpleTestCase):
         with tempfile.TemporaryDirectory() as carpeta:
             s = EstaticosConHash(location=carpeta, base_url="/static/")
             self.assertEqual(s.hashed_name("vendor/chart.umd.js.map"), "vendor/chart.umd.js.map")
+
+
+# ---------------------------------------------------------------------------
+# Alta de perfumes desde el admin y oferta de la home
+# ---------------------------------------------------------------------------
+import io as _io_ao
+
+from django.contrib.auth.models import User as _User_ao
+from django.core.files.uploadedfile import SimpleUploadedFile as _Archivo_ao
+from PIL import Image as _Image_ao
+
+_TAMANO_AO = {"formato": "decant", "ml": "5", "precio": "6000", "stock": "3", "activo": "on", "orden": "0"}
+
+
+def _png_ao():
+    buf = _io_ao.BytesIO()
+    _Image_ao.new("RGB", (10, 10), "white").save(buf, "PNG")
+    return _Archivo_ao("perfume.png", buf.getvalue(), content_type="image/png")
+
+
+class AltaPerfumeAdminTests(TestCase):
+    """El precio del perfume es de solo lectura y el perfume se guarda antes que sus tamaños:
+    sin default, el INSERT fallaba por NOT NULL y crear un perfume daba error 500.
+    (Los datos de Base crean perfumes con precio=0 explícito, por eso no se veía.)"""
+
+    def setUp(self):
+        entrar_admin_verificado(self.client, _User_ao.objects.create_superuser("alta", "alta@example.com", "x"))
+        self.marca = Marca.objects.create(nombre="Casa Alta")
+        self.url = reverse("admin:catalogo_perfume_add")
+
+    def datos(self, tamanos, activo=True):
+        datos = {"nombre": "Nuevo No. 1", "marca": self.marca.pk, "genero": "U",
+                 "descripcion": "Descripción.", "imagen": _png_ao(), "slug": "", "concentracion": ""}
+        if activo:
+            datos["activo"] = "on"
+        for fs in self.client.get(self.url).context["inline_admin_formsets"]:
+            p = fs.formset.prefix
+            filas = tamanos if fs.formset.model is Presentacion else []
+            datos.update({f"{p}-TOTAL_FORMS": str(len(filas)), f"{p}-INITIAL_FORMS": "0",
+                          f"{p}-MIN_NUM_FORMS": "0", f"{p}-MAX_NUM_FORMS": "1000"})
+            for i, fila in enumerate(filas):
+                datos.update({f"{p}-{i}-{k}": v for k, v in fila.items()})
+        return datos
+
+    def test_crea_perfume_con_un_tamano(self):
+        r = self.client.post(self.url, self.datos([_TAMANO_AO]))
+        self.assertEqual(r.status_code, 302)
+        p = Perfume.objects.get(nombre="Nuevo No. 1")
+        self.assertEqual((p.precio, p.stock, p.n_presentaciones), (6000, 3, 1))
+
+    def test_activo_sin_tamanos_no_se_guarda(self):
+        r = self.client.post(self.url, self.datos([]))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "necesita al menos un tamaño activo")
+        self.assertFalse(Perfume.objects.filter(nombre="Nuevo No. 1").exists())
+
+    def test_inactivo_sin_tamanos_se_guarda(self):
+        r = self.client.post(self.url, self.datos([], activo=False))
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(Perfume.objects.filter(nombre="Nuevo No. 1", activo=False).exists())
+
+
+class OfertaHomeTests(Base):
+    """p1 de Base: decant de 5 ml sin oferta ($6.000) y frasco de 100 ml con oferta ($25.000 → $19.990).
+    El perfume queda «en oferta», pero su precio_oferta (el del tamaño más barato) es None."""
+
+    def seccion_oferta(self):
+        html = self.client.get(reverse("home")).content.decode()
+        i = html.find("Oferta por tiempo limitado")
+        return html[i:i + 2500] if i >= 0 else None
+
+    def test_muestra_el_tamano_en_oferta(self):
+        bloque = self.seccion_oferta()
+        self.assertIn("$19.990", bloque)
+        self.assertIn("$25.000", bloque)
+        self.assertIn("Frasco 100 ml", bloque)
+        self.assertIn(f'href="{self.p1.get_absolute_url()}?ml=100"', bloque)
+        self.assertNotIn("None", bloque)
+
+    def test_un_solo_tamano_sin_etiqueta_ni_parametro(self):
+        self.p1_frasco.precio_oferta = None
+        self.p1_frasco.save()
+        pres = self.p2.presentaciones.get()
+        pres.precio_oferta = 12000
+        pres.save()
+        bloque = self.seccion_oferta()
+        self.assertIn("$12.000", bloque)
+        self.assertIn("$15.000", bloque)
+        self.assertIn(f'href="{self.p2.get_absolute_url()}"', bloque)
+        self.assertNotIn("Frasco 50 ml", bloque)
+
+    def test_sin_tamano_en_oferta_no_hay_seccion(self):
+        # Resumen desactualizado: marcado en oferta sin ningún tamaño con precio de oferta
+        self.p1_frasco.precio_oferta = None
+        self.p1_frasco.save()
+        Perfume.objects.filter(pk=self.p2.pk).update(es_oferta=True)
+        self.assertIsNone(self.seccion_oferta())
+
+
+class EtiquetaOfertaTests(Base):
+    """La etiqueta dice qué tamaño está en oferta cuando el precio que muestra la tarjeta no la tiene.
+    p1 de Base: decant de 5 ml sin oferta ($6.000) y frasco de 100 ml con oferta ($25.000 → $19.990)."""
+
+    ETIQUETA = 'py-1.5 px-2.5">{}</span>'
+
+    def test_resumen_guarda_el_tamano_en_oferta(self):
+        self.assertEqual(self.p1.oferta_ml, 100)
+        self.assertIsNone(self.p2.oferta_ml)
+        self.p1_frasco.precio_oferta = None
+        self.p1_frasco.save()
+        self.p1.refresh_from_db()
+        self.assertEqual((self.p1.es_oferta, self.p1.oferta_ml), (False, None))
+
+    def test_prefiere_el_tamano_con_stock(self):
+        from .models import tamano_en_oferta
+        sin_stock = Presentacion(ml=30, precio=15000, precio_oferta=9000, stock=0, activo=True)
+        con_stock = Presentacion(ml=100, precio=25000, precio_oferta=19990, stock=2, activo=True)
+        inactiva = Presentacion(ml=50, precio=20000, precio_oferta=5000, stock=9, activo=False)
+        self.assertIs(tamano_en_oferta([sin_stock, con_stock, inactiva]), con_stock)
+        self.assertIs(tamano_en_oferta([sin_stock]), sin_stock)
+        self.assertIsNone(tamano_en_oferta([inactiva]))
+
+    def test_tarjeta_dice_el_tamano(self):
+        html = self.client.get(reverse("catalogo")).content.decode()
+        self.assertIn(self.ETIQUETA.format("Oferta 100 ml"), html)
+
+    def test_tarjeta_con_precio_rebajado_dice_solo_oferta(self):
+        # La oferta pasa al decant: ahora el precio «desde» de la tarjeta sí trae descuento
+        self.p1_frasco.precio_oferta = None
+        self.p1_frasco.save()
+        self.p1_decant.precio_oferta = 4990
+        self.p1_decant.save()
+        html = self.client.get(reverse("catalogo")).content.decode()
+        self.assertIn(self.ETIQUETA.format("Oferta"), html)
+        self.assertNotIn("Oferta 5 ml", html)
+
+    def test_ficha_dice_el_tamano(self):
+        self.assertContains(self.client.get(self.p1.get_absolute_url()), "Oferta 100 ml")

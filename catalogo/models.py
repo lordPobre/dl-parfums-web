@@ -75,6 +75,15 @@ class Nota(models.Model):
         return self.nombre
 
 
+def tamano_en_oferta(presentaciones):
+    """De las presentaciones de un perfume, la que anuncia su oferta: la activa con menor precio
+    de oferta, con stock si hay. None si ninguna está en oferta. La usan el resumen del perfume
+    (etiqueta «Oferta 100 ml» de las tarjetas) y la oferta destacada de la home."""
+    en_oferta = [p for p in presentaciones if p.activo and p.precio_oferta]
+    con_stock = [p for p in en_oferta if p.stock > 0] or en_oferta
+    return min(con_stock, key=lambda p: p.precio_oferta, default=None)
+
+
 class Perfume(models.Model):
     GENERO_CHOICES = [
         ('M', 'Masculino'),
@@ -87,7 +96,9 @@ class Perfume(models.Model):
     familia = models.ForeignKey(FamiliaOlfativa, on_delete=models.SET_NULL, null=True, blank=True)
     genero = models.CharField(max_length=1, choices=GENERO_CHOICES, default='U')
     descripcion = models.TextField()
-    precio = models.DecimalField(max_digits=10, decimal_places=0) # Ideal para CLP
+    # Resumen: lo calcula actualizar_resumen() desde las presentaciones. El default permite crear el
+    # perfume desde el admin (el campo es de solo lectura y el perfume se guarda antes que sus tamaños).
+    precio = models.DecimalField(max_digits=10, decimal_places=0, default=0)  # CLP
     stock = models.PositiveIntegerField(default=0)
     es_oferta = models.BooleanField(default=False, verbose_name="¿Es oferta?")
     precio_oferta = models.DecimalField(max_digits=10, decimal_places=0, blank=True, null=True, verbose_name="Precio de oferta")
@@ -120,6 +131,10 @@ class Perfume(models.Model):
         help_text="Si este perfume se unió a otro como presentación, su URL redirige allí.",
     )
     n_presentaciones = models.PositiveSmallIntegerField(default=1, editable=False)
+    oferta_ml = models.PositiveSmallIntegerField(
+        null=True, blank=True, editable=False,
+        help_text="Tamaño (ml) que anuncia la oferta. Lo calcula actualizar_resumen().",
+    )
 
     def save(self, *args, **kwargs):
         if not self.slug:
@@ -138,15 +153,17 @@ class Perfume(models.Model):
         disponibles = [p for p in pres if p.stock > 0] or pres
         if disponibles:
             base = min(disponibles, key=lambda p: p.precio_vigente)
+            oferta = tamano_en_oferta(pres)
             datos = {
                 'precio': base.precio,
                 'precio_oferta': base.precio_oferta,
-                'es_oferta': any(p.precio_oferta for p in pres),
+                'es_oferta': oferta is not None,
+                'oferta_ml': oferta.ml if oferta else None,
                 'stock': sum(p.stock for p in pres),
                 'n_presentaciones': len(pres),
             }
         else:
-            datos = {'stock': 0, 'n_presentaciones': 0, 'es_oferta': False, 'precio_oferta': None}
+            datos = {'stock': 0, 'n_presentaciones': 0, 'es_oferta': False, 'precio_oferta': None, 'oferta_ml': None}
         datos['actualizado'] = timezone.now()
         Perfume.objects.filter(pk=self.pk).update(**datos)
         for campo, valor in datos.items():

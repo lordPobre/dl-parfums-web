@@ -23,7 +23,7 @@ from .models import Perfume, Marca, FamiliaOlfativa, ImagenPortada, Promocion, R
 from .cache_cdn import cache_cdn
 from .forms import ContactoForm, DatosPedidoForm
 from .pedido_correo import enviar_aviso_pedido
-from .models import ENCABEZADO_TEMA
+from .models import ENCABEZADO_TEMA, tamano_en_oferta
 from .busqueda import buscar_perfumes, sugerir
 from .filtros import url_filtros
 from .purga import CLAVE_FACETAS
@@ -34,11 +34,20 @@ from .templatetags.cloudinary_wm import cl, clp
 from .limites import excede_limite as _excede_limite, ip_cliente as _ip  # noqa: E402
 
 
+def _tamano_en_oferta(perfume):
+    """El tamaño que anuncia la oferta de la home (models.tamano_en_oferta).
+    Hace falta porque el perfume queda «en oferta» si CUALQUIER tamaño lo está, pero su
+    precio_oferta es el del tamaño más barato, que puede no tener oferta (ej. decant sin
+    oferta + frasco con oferta): mostrarlo dejaba «None» como precio en la home."""
+    return tamano_en_oferta(perfume.presentaciones.filter(activo=True, precio_oferta__isnull=False))
+
+
 @cache_cdn()
 def home(request):
     # select_related: la tarjeta lee marca y familia (sin esto, 2 consultas por perfume)
     base = Perfume.objects.filter(activo=True).select_related('marca', 'familia')
     ofertas = list(base.filter(es_oferta=True)[:4])
+    oferta_tamano = _tamano_en_oferta(ofertas[0]) if ofertas else None
     destacados = list(base.filter(destacado=True, es_oferta=False)[:8])
     marcas = list(Marca.objects.all())
     # Solo familias que tengan al menos un perfume activo (evita tarjetas vacías)
@@ -55,6 +64,7 @@ def home(request):
 
     context = {
         'ofertas': ofertas,
+        'oferta_tamano': oferta_tamano,
         'destacados': destacados,
         'marcas': marcas,
         'n_marcas': len(marcas),

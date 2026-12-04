@@ -1,5 +1,7 @@
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
 from unfold.admin import ModelAdmin, TabularInline
+from unfold.forms import PaginationInlineFormSet
 from django.db import transaction
 from django.db.models import F, Count, Q
 from django.urls import reverse, path
@@ -72,8 +74,27 @@ class FamiliaOlfativaAdmin(ModelAdmin):
         return obj.perfume_set.count()
     total_perfumes.short_description = "N.º de perfumes"
 
+class PresentacionFormSet(PaginationInlineFormSet):
+    """Un perfume activo necesita al menos un tamaño activo: sin él, la tienda lo mostraría a $0."""
+
+    def clean(self):
+        super().clean()
+        if any(self.errors) or not self.instance.activo:
+            return
+        vigentes = [
+            f for f in self.forms
+            if f.cleaned_data and not f.cleaned_data.get('DELETE') and f.cleaned_data.get('activo')
+        ]
+        if not vigentes:
+            raise ValidationError(
+                "Un perfume activo necesita al menos un tamaño activo con precio. "
+                "Agrégalo en «Presentaciones» o desmarca «Activo»."
+            )
+
+
 class PresentacionInline(TabularInline):
     model = Presentacion
+    formset = PresentacionFormSet
     tab = True
     extra = 1
     fields = ('formato', 'ml', 'precio', 'precio_oferta', 'stock', 'activo', 'orden', 'sku')
